@@ -106,7 +106,7 @@ def wake_instance(session: requests.Session) -> bool:
         return False
 
 
-def run_once(session: requests.Session) -> None:
+def run_once(session: requests.Session) -> bool:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     log.info("━" * 60)
     log.info("🕐  Keep-alive tick at %s", now)
@@ -119,9 +119,11 @@ def run_once(session: requests.Session) -> None:
         woken = wake_instance(session)
         if woken:
             time.sleep(10)          # give the instance a moment to fully start
-            ping(session)           # confirm it's up
-        else:
-            log.error("    Could not reach instance. Will retry next cycle.")
+            if ping(session):       # confirm it's up
+                return True
+        log.error("    Could not reach instance. Will retry next cycle.")
+        return False
+    return True
 
 
 def main() -> None:
@@ -148,9 +150,12 @@ def main() -> None:
     session.headers.update({"User-Agent": "SN-PDI-KeepAlive/1.0"})
 
     if args.once:
-        run_once(session)
-        log.info("✔  Single ping complete — exiting.")
-        sys.exit(0)
+        success = run_once(session)
+        if success:
+            log.info("✔  Single ping complete — exiting.")
+            sys.exit(0)
+        log.error("✖  Keep-alive ping failed — exiting.")
+        sys.exit(1)
 
     try:
         interval_s = int(INTERVAL_H * 3600)
